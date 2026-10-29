@@ -16,8 +16,10 @@ main() 短、被测逻辑走生产源文件直编(见各 .pro 的 SOURCES)。
 | pyrowave_preferences | PyroWave 启用/禁用构建下的设置通知、保存、环境变量及 SDR/HDR 色彩覆盖 | Ubuntu(Qt) |
 | pyrowave_color_contract | SDR/HDR10/HLG 位深、色彩匹配与静态 HDR 元数据；使用固定版本的 PyroWave 头文件和真实 libavutil，无需 GPU | Ubuntu |
 | cursor_shape_classification | 光标位图 → 形状分类器的判定矩阵 | Windows |
-| clipboard_payload_routing | 剪贴板状态、复合内容、文件保护、IPC 分帧、本地 TLS 传输回归，以及主机文件 offer 的校验、blob 清单与断点下载（offscreen） | Windows + macOS |
 | file_materializer | 主机文件下载到临时目录的内容、目录结构、失败与取消处理 | macOS |
+| cursor_mode_policy | 自动鼠标模式切换规则（首次移动切相对、按键按住时不回绝对、锁定、裁剪、居中检测） | Windows |
+| host_cursor_math | 主机光标坐标 → 窗口映射、裁剪框、光标缩放 | Windows |
+| clipboard_payload_routing | 剪贴板状态、复合内容、文件保护、IPC 分帧和本地 TLS 传输回归（offscreen） | Windows |
 | clipboard_helper_lifecycle | helper 异常退出、响应超时、进程管道背压；Linux 真实启动及重启的环境传递 | Windows + Linux |
 | clipboard_helper_finder_mock | 离屏模拟 Finder 复制，通过真实 helper IPC 和本地 TLS 验证文件传输与进程退出 | macOS |
 | clipboard_helper_inbound_mock | 通过 helper IPC 和本地 TLS 模拟主机复制文件，验证目录、多文件、失败清理及缓存生命周期 | macOS |

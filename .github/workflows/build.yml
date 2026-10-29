@@ -297,6 +297,8 @@ jobs:
           keyboard_state
           mouse_mode
           cli_mouse_mode
+          cursor_mode_policy
+          host_cursor_math
           gamepad_sensor_rate
           overlay_event_wake_state
           overlay_button_native_wake

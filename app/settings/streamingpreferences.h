@@ -269,6 +269,7 @@ public:
     Q_PROPERTY(MouseMode mouseMode READ getMouseMode WRITE setMouseMode NOTIFY mouseModeChanged)
     Q_PROPERTY(PointerRegionLockMode pointerRegionLockMode MEMBER pointerRegionLockMode NOTIFY
                    pointerRegionLockModeChanged)
+    Q_PROPERTY(bool automaticMouseMode MEMBER automaticMouseMode NOTIFY automaticMouseModeChanged)
     Q_PROPERTY(bool absoluteTouchMode MEMBER absoluteTouchMode NOTIFY absoluteTouchModeChanged)
     Q_PROPERTY(bool enableNativeTouchpad MEMBER enableNativeTouchpad NOTIFY enableNativeTouchpadChanged)
     Q_PROPERTY(DualSenseHapticsMode dualSenseHapticsMode MEMBER dualSenseHapticsMode NOTIFY dualSenseHapticsModeChanged)
@@ -370,6 +371,9 @@ public:
                                       bool hostCursorVisible);
     static bool shouldLockPointerRegion(MouseMode mode, PointerRegionLockMode lockMode,
                                         bool defaultFullscreenLock);
+    // Switch between absolute and relative input from the host cursor's state on
+    // hosts with cursor protocol v2; mouseMode is the fallback otherwise.
+    bool automaticMouseMode;
     bool absoluteTouchMode;
     bool enableNativeTouchpad;
     DualSenseHapticsMode dualSenseHapticsMode;
@@ -445,6 +449,7 @@ signals:
     void quitAppAfterChanged();
     void mouseModeChanged();
     void pointerRegionLockModeChanged();
+    void automaticMouseModeChanged();
     void absoluteTouchModeChanged();
     void enableNativeTouchpadChanged();
     void dualSenseHapticsModeChanged();

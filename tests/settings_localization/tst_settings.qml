@@ -63,6 +63,9 @@ TestCase {
         compare(qsTranslate("BasicSettingsPage", "PyroWave is enabled by the launch environment in Automatic mode."), "自动模式下，PyroWave 已由启动环境启用。")
         compare(qsTranslate("Session", "Using PyroWave video"), "正在使用 PyroWave 视频")
         compare(qsTranslate("Session", "PyroWave negotiation failed. Using %1 video."), "PyroWave 协商失败，正在使用 %1 视频。")
+        compare(qsTranslate("LegacySettingsPage", "Automatic mouse mode"), "自动鼠标模式")
+        compare(qsTranslate("LegacySettingsPage", "Absolute mouse mode on hosts without automatic mode"),
+                "在不支持自动模式的主机上使用绝对鼠标模式")
         compare(qsTranslate("AboutSettingsPage", "About"), "关于")
         verify(qsTranslate("OverlayMenuPanel", "Connected — select to release") !== "Connected — select to release")
         verify(qsTranslate("StylusReplayTest", "Stylus replay stopped.") !== "Stylus replay stopped.")
