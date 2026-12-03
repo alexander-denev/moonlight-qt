@@ -134,6 +134,18 @@ jobs:
         run: |
           version=$(python3 scripts/derive-version.py --field base)
           tag="v$version-hybrid.$(date -u +%Y%m%d.%H%M)"
-          gh release create "$tag" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --latest \
-            --title "Hybrid mouse $(date -u +%Y-%m-%d), Moonlight $version (${SHA:0:10})" --notes-file "$RUNNER_TEMP/notes.md"
+          # GitHub refuses to let this workflow's token create a tag at a commit that changes a workflow file unless a
+          # branch or tag already points there (https://github.blog/changelog/2023-11-02-github-actions-enforcing-workflow-scope-when-creating-a-release).
+          # When master has moved on only in .github/, its tip builds the same program, so the release is tagged there.
+          target=$SHA
+          head=$(git rev-parse origin/master)
+          if [ "$SHA" != "$head" ] && git diff --quiet "$SHA" "$head" -- . ':(exclude).github'; then
+            echo "::notice title=Tag::master moved on since this build only in .github/; tagging its tip ${head:0:10}, which builds the same code"
+            target=$head
+          fi
+          gh release create "$tag" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --target "$target" --latest \
+            --title "Hybrid mouse $(date -u +%Y-%m-%d), Moonlight $version (${SHA:0:10})" --notes-file "$RUNNER_TEMP/notes.md" || {
+            echo "::error title=Release refused::GitHub may refuse to tag ${target:0:10} because it changes a workflow file and master no longer points at it. Build the tip of master again and release that build."
+            exit 1
+          }
           echo "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" | tee -a "$GITHUB_STEP_SUMMARY"
