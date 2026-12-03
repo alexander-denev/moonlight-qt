@@ -1,0 +1,137 @@
+name: Fork release
+
+# Publishes a GitHub release each time a push to master has been built
+# successfully by "Build Moonlight V+ for PC" (build.yml).
+#
+# This workflow builds nothing itself. GitHub starts it when a build.yml run
+# finishes (the workflow_run event below), and it attaches the files that run
+# uploaded. It is a separate file so that build.yml stays exactly as upstream
+# has it, and rebasing onto upstream does not conflict over it.
+#
+# The release is a full release marked Latest, tagged v<version>-hybrid.<date>.<time>:
+# the client's update checker reads this repository's latest release and that tag.
+# Releases created with the workflow's own GITHUB_TOKEN do not trigger other
+# workflows, so build.yml's own "release: published" job does not run again.
+on:
+  workflow_run:
+    workflows: [Build Moonlight V+ for PC]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of a successful "Build Moonlight V+ for PC" run of master to publish (the number at the end of the run's URL)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: qiin2333/moonlight-qt
+
+jobs:
+  publish:
+    # Successful builds of pushes to master only: not pull requests or releases
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - name: Check the build
+        id: build
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          path=$(jq -r .path <<<"$run")
+          branch=$(jq -r .head_branch <<<"$run")
+          conclusion=$(jq -r .conclusion <<<"$run")
+          sha=$(jq -r .head_sha <<<"$run")
+          echo "Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID ($branch at ${sha:0:10})" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$path" != .github/workflows/build.yml ] || [ "$branch" != master ] || [ "$conclusion" != success ]; then
+            echo "::error::Run $RUN_ID is not a successful build.yml build of master ($path, $branch, $conclusion)"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the built commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.build.outputs.sha }}
+          # All history and tags: the version comes from the v* tags
+          fetch-depth: 0
+
+      - name: Compare with the last release
+        id: last
+        env:
+          SHA: ${{ steps.build.outputs.sha }}
+        run: |
+          last_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                       --jq '[.[] | select(.tag_name | startswith("hybrid-") or test("-hybrid[.]"))] | sort_by(.created_at) | last | .tag_name // ""')
+          echo "tag=$last_tag" >> "$GITHUB_OUTPUT"
+          echo "Last release: ${last_tag:-none}"
+          [ -n "$last_tag" ] || exit 0
+          # Only CI files (.github/) changed: the program is the same, so no new release.
+          # A manual run publishes anyway.
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git diff --quiet "$last_tag" "$SHA" -- . ':(exclude).github'; then
+            echo "::notice title=No release::${SHA:0:10} builds the same code as $last_tag"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect the installers
+        if: steps.last.outputs.skip != 'true'
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/downloaded" -p 'Moonlight-VPlus-*'
+          mkdir -p "$RUNNER_TEMP/assets"
+          find "$RUNNER_TEMP/downloaded" -type f \( -name 'Moonlight-VPlus-*.exe' -o -name 'Moonlight-VPlus-*.zip' \
+            -o -name 'Moonlight-VPlus-*.dmg' -o -name 'Moonlight-VPlus-*.AppImage' -o -name 'Moonlight-VPlus-*.AppImage.zsync' \) \
+            -exec cp {} "$RUNNER_TEMP/assets/" \;
+          [ -n "$(ls "$RUNNER_TEMP"/assets/Moonlight-VPlus-Setup-*.exe 2>/dev/null)" ] || { echo "::error::The build has no Windows installer"; exit 1; }
+          (cd "$RUNNER_TEMP/assets" && sha256sum -- * > SHA256SUMS.txt)
+          ls -la "$RUNNER_TEMP/assets"
+
+      - name: Write the release notes
+        if: steps.last.outputs.skip != 'true'
+        env:
+          SHA: ${{ steps.build.outputs.sha }}
+        run: |
+          git fetch -q --no-tags "https://github.com/$UPSTREAM.git" master:refs/remotes/upstream/master
+          base=$(git merge-base "$SHA" upstream/master)
+          upstream_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-hybrid*' "$base" 2>/dev/null || echo "")
+          {
+            echo "Built from \`master\` at \`${SHA:0:10}\`, on top of upstream ${upstream_tag:+$upstream_tag, }\`${base:0:10}\`."
+            echo
+            echo "Moonlight client with **automatic (hybrid) mouse mode**. With the hybrid-mouse Foundation Sunshine host (https://github.com/$GITHUB_REPOSITORY_OWNER/foundation-sunshine/releases), the host's cursor is drawn as your own cursor, and the mouse switches between desktop and game control by itself when a game hides or captures the cursor. With other hosts it works like normal Moonlight."
+            echo
+            echo "- Setting: Settings → Input → Mouse → **Automatic mouse mode** (on by default)"
+            echo "- **Ctrl+Alt+Shift+M**: switch to the other mode and keep it"
+            echo "- **Ctrl+Alt+Shift+A**: keep the current mode, or go back to automatic"
+            echo "- **Ctrl+Alt+Shift+C**: show the cursor in the video instead of drawing it locally"
+            echo
+            echo "Files: \`Moonlight-VPlus-Setup-*.exe\` is the Windows installer; the \`Portable\` zips run without installing (x64 or ARM64); \`.dmg\` is macOS; \`.AppImage\` is Linux; \`SteamLink\` is for the Steam Link."
+            echo
+            echo "### Changes on top of upstream"
+            git log --reverse --no-merges --format='- %s' "$base..$SHA"
+            echo
+            echo "The installers are not code-signed, so Windows SmartScreen warns when you run them: choose **More info → Run anyway**."
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish the release
+        if: steps.last.outputs.skip != 'true'
+        env:
+          SHA: ${{ steps.build.outputs.sha }}
+        run: |
+          version=$(python3 scripts/derive-version.py --field base)
+          tag="v$version-hybrid.$(date -u +%Y%m%d.%H%M)"
+          gh release create "$tag" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --latest \
+            --title "Hybrid mouse $(date -u +%Y-%m-%d), Moonlight $version (${SHA:0:10})" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" | tee -a "$GITHUB_STEP_SUMMARY"
