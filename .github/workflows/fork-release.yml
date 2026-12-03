@@ -14,7 +14,8 @@ name: Fork release
 # workflows, so build.yml's own "release: published" job does not run again.
 on:
   workflow_run:
-    workflows: [Build Moonlight V+ for PC]
+    # A glob pattern: "+" is a wildcard there, so it is escaped to match the name
+    workflows: ['Build Moonlight V\+ for PC']
     types: [completed]
     branches: [master]
   workflow_dispatch:
@@ -37,10 +38,11 @@ env:
 
 jobs:
   publish:
-    # Successful builds of pushes to master only: not pull requests or releases
+    # Successful builds of master, from a push or started by hand: not pull requests or releases
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+      ((github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
